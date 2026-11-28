@@ -121,12 +121,6 @@ public class FakeMoneyClient implements ClientModInitializer {
                         .append(Text.literal(" "))
                         .append(dollar())
                         .append(Text.literal(format(v)).formatted(Formatting.WHITE)));
-                // plus action bar (iznad hotbara), kao na pravom serveru
-                actionBar(Text.literal("You paid ").formatted(Formatting.WHITE)
-                        .append(Text.literal(a[1]).formatted(Formatting.WHITE))
-                        .append(Text.literal(" "))
-                        .append(dollar())
-                        .append(Text.literal(" " + format(v)).formatted(Formatting.WHITE)));
                 return false;
             }
             return true;
