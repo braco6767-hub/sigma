@@ -40,7 +40,7 @@ public class FakeMoneyClient implements ClientModInitializer {
     public static boolean fakeActive = false;
     public static boolean debug = false;
     private static final Set<String> seen = new HashSet<>();
-    private static final Pattern MONEY_LINE = Pattern.compile("^\\s*[$\\uE000-\\uF8FF]\\s*[\\d.,]+\\s*[KMBTQkmbtq]?\\s*$");
+    private static final Pattern MONEY_LINE = Pattern.compile("^[^\\d]*[$\\uE000-\\uF8FF][^\\d]*[\\d.,]+\\s*[KMBTQkmbtq]?\\s*$");
     private static final Pattern NUM = Pattern.compile("[\\d.,]+\\s*[KMBTQkmbtq]?");
     private static KeyBinding toggleKey;
 
@@ -115,11 +115,18 @@ public class FakeMoneyClient implements ClientModInitializer {
                 if (v == null) { msg(Text.literal("Neispravan iznos: " + a[2]).formatted(Formatting.RED)); return false; }
                 balance = Math.max(0, balance - v);
                 fakeActive = true;
+                // chat poruka (kao do sada)
                 msg(Text.literal("You paid ").formatted(Formatting.WHITE)
                         .append(Text.literal(a[1]).formatted(Formatting.WHITE))
                         .append(Text.literal(" "))
                         .append(dollar())
                         .append(Text.literal(format(v)).formatted(Formatting.WHITE)));
+                // plus action bar (iznad hotbara), kao na pravom serveru
+                actionBar(Text.literal("You paid ").formatted(Formatting.WHITE)
+                        .append(Text.literal(a[1]).formatted(Formatting.WHITE))
+                        .append(Text.literal(" "))
+                        .append(dollar())
+                        .append(Text.literal(" " + format(v)).formatted(Formatting.WHITE)));
                 return false;
             }
             return true;
@@ -138,10 +145,17 @@ public class FakeMoneyClient implements ClientModInitializer {
         if (!fakeActive || !MONEY_LINE.matcher(str).matches()) return text;
 
         MutableText out = Text.empty();
+        boolean[] done = {false};
         text.visit((style, part) -> {
-            Matcher m = NUM.matcher(part);
             boolean hasDigit = part.chars().anyMatch(Character::isDigit);
-            out.append(Text.literal(hasDigit ? m.replaceFirst(Matcher.quoteReplacement(format(balance))) : part).setStyle(style));
+            if (!done[0] && hasDigit) {
+                out.append(Text.literal(NUM.matcher(part).replaceFirst(Matcher.quoteReplacement(format(balance)))).setStyle(style));
+                done[0] = true;
+            } else if (done[0] && part.trim().matches("[KMBTQkmbtq]?")) {
+                // visak od starog broja (npr. odvojeno slovo M) - preskoci
+            } else {
+                out.append(Text.literal(part).setStyle(style));
+            }
             return Optional.empty();
         }, Style.EMPTY);
         return out;
@@ -149,6 +163,11 @@ public class FakeMoneyClient implements ClientModInitializer {
 
     private static Text dollar() {
         return Text.literal("$").formatted(Formatting.GREEN);
+    }
+
+    private static void actionBar(Text t) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.player != null) mc.player.sendMessage(t, true);
     }
 
     private static void msg(Text t) {
