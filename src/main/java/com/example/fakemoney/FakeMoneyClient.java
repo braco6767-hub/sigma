@@ -40,7 +40,7 @@ public class FakeMoneyClient implements ClientModInitializer {
     public static boolean fakeActive = false;
     public static boolean debug = false;
     private static final Set<String> seen = new HashSet<>();
-    private static final Pattern MONEY_LINE = Pattern.compile("^[^\\d]*[$\\uE000-\\uF8FF][^\\d]*[\\d.,]+\\s*[KMBTQkmbtq]?\\s*$");
+    private static final Pattern MONEY_LINE = Pattern.compile("^[^\\p{L}\\d]*[$\\uE000-\\uF8FF][^\\p{L}\\d]*[\\d.,]+\\s*[KMBTQkmbtq]?\\s*$");
     private static final Pattern NUM = Pattern.compile("[\\d.,]+\\s*[KMBTQkmbtq]?");
     private static KeyBinding toggleKey;
 
