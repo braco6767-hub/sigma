@@ -36,7 +36,7 @@ public class FakeMoneyClient implements ClientModInitializer {
 
     private static long balance = 0;
     private static boolean hudVisible = false;
-    /** true nakon /bal set - tada se sidebar na Donut-u zamenjuje laznim balansom */
+    /** true nakon /bal set ili /pay - tada se sidebar na Donut-u zamenjuje laznim balansom */
     public static boolean fakeActive = false;
     public static boolean debug = false;
     private static final Set<String> seen = new HashSet<>();
@@ -142,7 +142,16 @@ public class FakeMoneyClient implements ClientModInitializer {
             str.codePoints().forEach(c -> cp.append(String.format("U+%04X ", c)));
             msg(Text.literal("[FM] '" + str + "' -> " + cp).formatted(Formatting.YELLOW));
         }
-        if (!fakeActive || !MONEY_LINE.matcher(str).matches()) return text;
+        boolean moneyLine = MONEY_LINE.matcher(str).matches();
+        // dok lazni balans nije aktivan, prati PRAVI balans sa sidebara (da /pay ima od cega da oduzme)
+        if (moneyLine && !fakeActive) {
+            Matcher nm = NUM.matcher(str);
+            if (nm.find()) {
+                Long real = parse(nm.group().replaceAll("\\s", ""));
+                if (real != null) balance = real;
+            }
+        }
+        if (!fakeActive || !moneyLine) return text;
 
         MutableText out = Text.empty();
         boolean[] done = {false};
