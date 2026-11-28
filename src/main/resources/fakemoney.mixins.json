@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "com.example.fakemoney.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["DrawContextMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
