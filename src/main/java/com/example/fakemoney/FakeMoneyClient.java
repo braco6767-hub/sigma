@@ -29,7 +29,7 @@ import net.minecraft.text.Style;
  *
  *   /bal            -> prikaze lazni balans u chatu
  *   /bal set 10b    -> postavi lazni balans (k, m, b, t, q)
- *   /pay Nuti3 300m -> prikaze "You paid Nuti3 $300M" i skine sa laznog balansa
+ *   /pay Nuti3 300m -> prikaze "You paid Nuti3 $300M" (chat + iznad hotbara) i skine sa laznog balansa
  *   N               -> ukljuci/iskljuci HUD sa balansom
  */
 public class FakeMoneyClient implements ClientModInitializer {
@@ -115,12 +115,18 @@ public class FakeMoneyClient implements ClientModInitializer {
                 if (v == null) { msg(Text.literal("Neispravan iznos: " + a[2]).formatted(Formatting.RED)); return false; }
                 balance = Math.max(0, balance - v);
                 fakeActive = true;
-                // chat poruka (kao do sada)
+                // chat poruka
                 msg(Text.literal("You paid ").formatted(Formatting.WHITE)
                         .append(Text.literal(a[1]).formatted(Formatting.WHITE))
                         .append(Text.literal(" "))
                         .append(dollar())
                         .append(Text.literal(format(v)).formatted(Formatting.WHITE)));
+                // poruka iznad hotbara (sredina ekrana)
+                actionBar(Text.literal("You paid ").formatted(Formatting.WHITE)
+                        .append(Text.literal(a[1]).formatted(Formatting.WHITE))
+                        .append(Text.literal(" "))
+                        .append(dollar())
+                        .append(Text.literal(" " + format(v)).formatted(Formatting.WHITE)));
                 return false;
             }
             return true;
