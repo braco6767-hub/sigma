@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 @Mixin(DrawContext.class)
 public class DrawContextMixin {
+
     @ModifyVariable(
             method = "drawText(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/Text;IIIZ)V",
             at = @At("HEAD"), argsOnly = true)
