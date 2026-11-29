@@ -74,6 +74,10 @@ public class FakeMoneyClient implements ClientModInitializer {
         ClientSendMessageEvents.ALLOW_COMMAND.register(command -> {
             String[] a = command.trim().split("\\s+");
             if (a.length == 0) return true;
+                        // /set bal <iznos> radi isto kao /bal set <iznos>
+            if (a.length >= 3 && a[0].equalsIgnoreCase("set") && a[1].equalsIgnoreCase("bal")) {
+                a = new String[]{"bal", "set", a[2]};
+            }
             String cmd = a[0].toLowerCase();
 
             // /fm debug -> ispisuje tekstove sa $ ili specijalnim znakom (za podesavanje)
