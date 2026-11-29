@@ -2,12 +2,12 @@ package com.example.fakemoney;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
-import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
-import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.text.MutableText;
+import net.minecraft.text.OrderedText;
+import net.minecraft.text.Style;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -42,17 +42,17 @@ public class FakeMoneyClient implements ClientModInitializer {
             if (a[1].equalsIgnoreCase("set") && a.length == 3) {
                 Long v = parse(a[2]);
                 if (v == null) {
-                    msg(Component.literal("Neispravan iznos: " + a[2]).withStyle(ChatFormatting.RED));
+                    msg(Text.literal("Neispravan iznos: " + a[2]).formatted(Formatting.RED));
                 } else {
                     balance = v;
                     fakeActive = true;
-                    msg(Component.literal("Balance set to ").append(dollar()).append(Component.literal(format(balance))));
+                    msg(Text.literal("Balance set to ").append(dollar()).append(Text.literal(format(balance))));
                 }
                 return false; // ne salji serveru
             }
             if (a[1].equalsIgnoreCase("clear") || a[1].equalsIgnoreCase("reset")) {
                 fakeActive = false;
-                msg(Component.literal("Fake balance iskljucen."));
+                msg(Text.literal("Fake balance iskljucen."));
                 return false;
             }
         }
@@ -60,35 +60,35 @@ public class FakeMoneyClient implements ClientModInitializer {
         if (c.equals("pay") && a.length == 3) {
             Long v = parse(a[2]);
             if (v == null) {
-                msg(Component.literal("Neispravan iznos: " + a[2]).withStyle(ChatFormatting.RED));
+                msg(Text.literal("Neispravan iznos: " + a[2]).formatted(Formatting.RED));
             } else if (!fakeActive) {
-                msg(Component.literal("Prvo postavi balans: /bal set 10b").withStyle(ChatFormatting.RED));
+                msg(Text.literal("Prvo postavi balans: /bal set 10b").formatted(Formatting.RED));
             } else {
                 balance = Math.max(0, balance - v);
-                msg(Component.literal("You paid " + a[1] + " ").append(dollar()).append(Component.literal(format(v))));
+                msg(Text.literal("You paid " + a[1] + " ").append(dollar()).append(Text.literal(format(v))));
             }
             return false;
         }
         return true; // sve ostale komande idu normalno
     }
 
-    private static MutableComponent dollar() {
-        return Component.literal("$").withStyle(ChatFormatting.GREEN);
+    private static MutableText dollar() {
+        return Text.literal("$").formatted(Formatting.GREEN);
     }
 
-    private static void msg(Component c) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) mc.player.displayClientMessage(c, false);
+    private static void msg(Text t) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.player != null) mc.player.sendMessage(t, false);
     }
 
     // ---------- zamena teksta na scoreboardu ----------
-    public static Component rewrite(Component text) {
+    public static Text rewrite(Text text) {
         if (!fakeActive || text == null) return text;
-        if (Minecraft.getInstance().screen != null) return text; // meniji ostaju pravi
+        if (MinecraftClient.getInstance().currentScreen != null) return text; // meniji ostaju pravi
         String str = text.getString();
         if (str.length() > 40 || !MONEY_LINE.matcher(str).find()) return text;
 
-        MutableComponent out = Component.empty();
+        MutableText out = Text.empty();
         boolean[] done = {false};
         String fm = format(balance);
         text.visit((style, s) -> {
@@ -103,15 +103,15 @@ public class FakeMoneyClient implements ClientModInitializer {
             } else {
                 part = part.replaceAll("[\\d.,KMBTQkmbtq]", "");
             }
-            if (!part.isEmpty()) out.append(Component.literal(part).setStyle(style));
+            if (!part.isEmpty()) out.append(Text.literal(part).setStyle(style));
             return Optional.<Boolean>empty();
         }, Style.EMPTY);
         return done[0] ? out : text;
     }
 
-    public static FormattedCharSequence rewriteOrdered(FormattedCharSequence seq) {
+    public static OrderedText rewriteOrdered(OrderedText seq) {
         if (!fakeActive || seq == null) return seq;
-        if (Minecraft.getInstance().screen != null) return seq;
+        if (MinecraftClient.getInstance().currentScreen != null) return seq;
 
         List<Integer> cps = new ArrayList<>();
         List<Style> sts = new ArrayList<>();
