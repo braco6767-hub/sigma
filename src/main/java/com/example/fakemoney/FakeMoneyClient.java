@@ -1,251 +1,191 @@
 package com.example.fakemoney;
 
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.FormattedCharSequence;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
 
-/**
- * FakeMoney - CLIENT-SIDE ONLY.
- * Nista se ne salje serveru. Vidis samo ti, na svom ekranu.
- *
- *   /bal            -> prikaze lazni balans u chatu
- *   /bal set 10b    -> postavi lazni balans (k, m, b, t, q)
- *   /set bal 10b    -> isto kao /bal set 10b
- *   /pay Nuti3 300m -> prikaze "You paid Nuti3 $300M" i skine sa laznog balansa
- *   /bal reset      -> vrati pravi balans
- *   N               -> ukljuci/iskljuci HUD sa balansom (gore levo)
- */
 public class FakeMoneyClient implements ClientModInitializer {
 
-    private static long balance = 0;
-    private static boolean hudVisible = false;
-    /** true nakon /bal set - tada se sidebar na Donut-u zamenjuje laznim balansom */
+    public static long balance = 0;
     public static boolean fakeActive = false;
-    public static boolean debug = false;
-    private static final Set<String> seen = new HashSet<>();
-    private static final Pattern MONEY_LINE = Pattern.compile("^[^\\p{L}\\d]*[$\\uE000-\\uF8FF][^\\p{L}\\d]*[\\d.,]+\\s*[KMBTQkmbtq]?\\s*$");
+
+    // linija koja sadrzi samo "$" i broj, npr. "$ 6.2B"
+    private static final Pattern MONEY_LINE = Pattern.compile(
+            "^[^\\p{L}\\d]*[$\\uE000-\\uF8FF][^\\p{L}\\d]*[\\d.,]+\\s*[KMBTQkmbtq]?\\s*$");
     private static final Pattern NUM = Pattern.compile("[\\d.,]+\\s*[KMBTQkmbtq]?");
-    private static KeyBinding toggleKey;
 
     @Override
     public void onInitializeClient() {
-        toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.fakemoney.toggle",
-                GLFW.GLFW_KEY_N,
-                KeyBinding.Category.create(Identifier.of("fakemoney", "main"))
-        ));
+        ClientSendMessageEvents.ALLOW_COMMAND.register(FakeMoneyClient::onCommand);
+    }
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (toggleKey.wasPressed()) {
-                hudVisible = !hudVisible;
-            }
-        });
+    // ---------- komande ----------
+    private static boolean onCommand(String cmd) {
+        String[] a = cmd.trim().split("\\s+");
+        if (a.length == 0) return true;
+        String c = a[0].toLowerCase();
 
-        // HUD: lazni balans gore levo
-        HudElementRegistry.attachElementAfter(
-                VanillaHudElements.CHAT,
-                Identifier.of("fakemoney", "hud"),
-                (context, tickCounter) -> {
-                    if (!hudVisible) return;
-                    MinecraftClient mc = MinecraftClient.getInstance();
-                    if (mc.options.hudHidden) return;
-                    context.drawTextWithShadow(mc.textRenderer,
-                            "Balance: $" + format(balance), 6, 6, 0xFF55FF55);
-                });
-
-        // Presretanje komandi - ne idu na server (return false = otkazano)
-        ClientSendMessageEvents.ALLOW_COMMAND.register(command -> {
-            String[] a = command.trim().split("\\s+");
-            if (a.length == 0) return true;
-            // /set bal <iznos> radi isto kao /bal set <iznos>
-            if (a.length >= 3 && a[0].equalsIgnoreCase("set") && a[1].equalsIgnoreCase("bal")) {
-                a = new String[]{"bal", "set", a[2]};
-            }
-            String cmd = a[0].toLowerCase();
-
-            // /fm debug -> ispisuje tekstove sa $ ili specijalnim znakom (za podesavanje)
-            if (cmd.equals("fm") && a.length >= 2 && a[1].equalsIgnoreCase("debug")) {
-                debug = !debug; seen.clear();
-                msg(Text.literal("FakeMoney debug: " + debug).formatted(Formatting.YELLOW));
-                return false;
-            }
-
-            // /bal reset -> vrati pravi balans na sidebar-u
-            if ((cmd.equals("bal") || cmd.equals("balance")) && a.length >= 2 && a[1].equalsIgnoreCase("reset")) {
-                fakeActive = false;
-                msg(Text.literal("Fake balance iskljucen.").formatted(Formatting.GRAY));
-                return false;
-            }
-
-            // /bal, /bal set <iznos>
-            if (cmd.equals("bal") || cmd.equals("balance")) {
-                if (a.length >= 3 && a[1].equalsIgnoreCase("set")) {
-                    Long v = parse(a[2]);
-                    if (v == null) { msg(Text.literal("Neispravan iznos: " + a[2]).formatted(Formatting.RED)); return false; }
+        if (c.equals("bal") && a.length >= 2) {
+            if (a[1].equalsIgnoreCase("set") && a.length == 3) {
+                Long v = parse(a[2]);
+                if (v == null) {
+                    msg(Component.literal("Neispravan iznos: " + a[2]).withStyle(ChatFormatting.RED));
+                } else {
                     balance = v;
                     fakeActive = true;
-                    msg(Text.literal("Balance set to ").formatted(Formatting.GRAY)
-                            .append(dollar()).append(Text.literal(format(balance)).formatted(Formatting.WHITE)));
-                    return false;
+                    msg(Component.literal("Balance set to ").append(dollar()).append(Component.literal(format(balance))));
                 }
-                if (a.length == 1) {
-                    msg(Text.literal("Balance: ").formatted(Formatting.GRAY)
-                            .append(dollar()).append(Text.literal(format(balance)).formatted(Formatting.WHITE)));
-                    return false;
-                }
-                return true;
+                return false; // ne salji serveru
             }
-
-            // /pay <igrac> <iznos>  -> lazno, ne salje se serveru
-            if (cmd.equals("pay") && a.length >= 3) {
-                Long v = parse(a[2]);
-                if (v == null) { msg(Text.literal("Neispravan iznos: " + a[2]).formatted(Formatting.RED)); return false; }
-                balance = Math.max(0, balance - v);
-                fakeActive = true;
-                // chat poruka
-                msg(Text.literal("You paid ").formatted(Formatting.WHITE)
-                        .append(Text.literal(a[1]).formatted(Formatting.WHITE))
-                        .append(Text.literal(" "))
-                        .append(dollar())
-                        .append(Text.literal(format(v)).formatted(Formatting.WHITE)));
-                // poruka iznad hotbara (sredina ekrana)
-                actionBar(Text.literal("You paid ").formatted(Formatting.WHITE)
-                        .append(Text.literal(a[1]).formatted(Formatting.WHITE))
-                        .append(Text.literal(" "))
-                        .append(dollar())
-                        .append(Text.literal(" " + format(v)).formatted(Formatting.WHITE)));
+            if (a[1].equalsIgnoreCase("clear") || a[1].equalsIgnoreCase("reset")) {
+                fakeActive = false;
+                msg(Component.literal("Fake balance iskljucen."));
                 return false;
             }
-            return true;
-        });
-    }
-
-    /** Poziva se iz mixina za svaki Text koji se crta. Menja samo liniju sa novcem u sidebar-u. */
-    public static Text rewrite(Text text) {
-        String str = text.getString();
-        if (debug && str.matches(".*\\d.*") && str.codePoints().anyMatch(c -> c == '$' || (c >= 0xE000 && c <= 0xF8FF))
-                && seen.add(str) && seen.size() < 15) {
-            StringBuilder cp = new StringBuilder();
-            str.codePoints().forEach(c -> cp.append(String.format("U+%04X ", c)));
-            msg(Text.literal("[FM] '" + str + "' -> " + cp).formatted(Formatting.YELLOW));
         }
-        boolean moneyLine = MONEY_LINE.matcher(str).matches();
-        // dok lazni balans nije aktivan, prati PRAVI balans sa sidebara (da /pay ima od cega da oduzme)
-        if (moneyLine && !fakeActive) {
-            Matcher nm = NUM.matcher(str);
-            if (nm.find()) {
-                Long real = parse(nm.group().replaceAll("\\s", ""));
-                if (real != null) balance = real;
-            }
-        }
-        if (!fakeActive || !moneyLine) return text;
 
-        MutableText out = Text.empty();
-        boolean[] done = {false};
-        text.visit((style, part) -> {
-            boolean hasDigit = part.chars().anyMatch(Character::isDigit);
-            if (!done[0] && hasDigit) {
-                out.append(Text.literal(NUM.matcher(part).replaceFirst(Matcher.quoteReplacement(format(balance)))).setStyle(style));
-                done[0] = true;
-            } else if (done[0] && part.trim().matches("[KMBTQkmbtq]?")) {
-                // visak od starog broja (npr. odvojeno slovo M) - preskoci
+        if (c.equals("pay") && a.length == 3) {
+            Long v = parse(a[2]);
+            if (v == null) {
+                msg(Component.literal("Neispravan iznos: " + a[2]).withStyle(ChatFormatting.RED));
+            } else if (!fakeActive) {
+                msg(Component.literal("Prvo postavi balans: /bal set 10b").withStyle(ChatFormatting.RED));
             } else {
-                out.append(Text.literal(part).setStyle(style));
+                balance = Math.max(0, balance - v);
+                msg(Component.literal("You paid " + a[1] + " ").append(dollar()).append(Component.literal(format(v))));
             }
-            return Optional.empty();
-        }, Style.EMPTY);
-        return out;
+            return false;
+        }
+        return true; // sve ostale komande idu normalno
     }
 
-    /** Isto kao rewrite, ali za tekst koji se crta kao OrderedText (drugi nacin crtanja). */
-    public static net.minecraft.text.OrderedText rewriteOrdered(net.minecraft.text.OrderedText ot) {
-        StringBuilder all = new StringBuilder();
-        ot.accept((i, st, cp) -> { all.appendCodePoint(cp); return true; });
-        if (!debug && !MONEY_LINE.matcher(all.toString()).matches()) return ot;
+    private static MutableComponent dollar() {
+        return Component.literal("$").withStyle(ChatFormatting.GREEN);
+    }
 
-        MutableText built = Text.empty();
-        StringBuilder sb = new StringBuilder();
-        Style[] last = {null};
-        ot.accept((i, st, cp) -> {
-            if (last[0] != null && !last[0].equals(st)) {
-                built.append(Text.literal(sb.toString()).setStyle(last[0]));
-                sb.setLength(0);
+    private static void msg(Component c) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) mc.player.displayClientMessage(c, false);
+    }
+
+    // ---------- zamena teksta na scoreboardu ----------
+    public static Component rewrite(Component text) {
+        if (!fakeActive || text == null) return text;
+        if (Minecraft.getInstance().screen != null) return text; // meniji ostaju pravi
+        String str = text.getString();
+        if (str.length() > 40 || !MONEY_LINE.matcher(str).find()) return text;
+
+        MutableComponent out = Component.empty();
+        boolean[] done = {false};
+        String fm = format(balance);
+        text.visit((style, s) -> {
+            if (s.isEmpty()) return Optional.<Boolean>empty();
+            String part = s;
+            if (!done[0]) {
+                Matcher m = NUM.matcher(part);
+                if (m.find()) {
+                    part = part.substring(0, m.start()) + fm + part.substring(m.end());
+                    done[0] = true;
+                }
+            } else {
+                part = part.replaceAll("[\\d.,KMBTQkmbtq]", "");
             }
-            last[0] = st;
-            sb.appendCodePoint(cp);
+            if (!part.isEmpty()) out.append(Component.literal(part).setStyle(style));
+            return Optional.<Boolean>empty();
+        }, Style.EMPTY);
+        return done[0] ? out : text;
+    }
+
+    public static FormattedCharSequence rewriteOrdered(FormattedCharSequence seq) {
+        if (!fakeActive || seq == null) return seq;
+        if (Minecraft.getInstance().screen != null) return seq;
+
+        List<Integer> cps = new ArrayList<>();
+        List<Style> sts = new ArrayList<>();
+        seq.accept((idx, style, cp) -> {
+            cps.add(cp);
+            sts.add(style);
             return true;
         });
-        if (last[0] != null) built.append(Text.literal(sb.toString()).setStyle(last[0]));
-        Text result = rewrite(built);
-        return result == built ? ot : result.asOrderedText();
-    }
+        StringBuilder sb = new StringBuilder();
+        for (int cp : cps) sb.appendCodePoint(cp);
+        String str = sb.toString();
+        if (str.length() > 40 || !MONEY_LINE.matcher(str).find()) return seq;
 
-    private static Text dollar() {
-        return Text.literal("$").formatted(Formatting.GREEN);
-    }
+        int start = -1;
+        for (int i = 0; i < cps.size(); i++) {
+            if (Character.isDigit(cps.get(i))) { start = i; break; }
+        }
+        if (start < 0) return seq;
+        int end = cps.size();
+        while (end > start && "0123456789.,KMBTQkmbtq".indexOf(cps.get(end - 1)) < 0) end--;
 
-    private static void actionBar(Text t) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player != null) mc.player.sendMessage(t, true);
-    }
-
-    private static void msg(Text t) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player != null) mc.player.sendMessage(t, false);
-    }
-
-    /** Parsira 1000, 1k, 1.5m, 10b, 2t, 1q */
-    static Long parse(String s) {
-        try {
-            s = s.toLowerCase().replace(",", "").replace("$", "");
-            BigDecimal mult = BigDecimal.ONE;
-            char last = s.charAt(s.length() - 1);
-            switch (last) {
-                case 'k' -> mult = BigDecimal.valueOf(1_000L);
-                case 'm' -> mult = BigDecimal.valueOf(1_000_000L);
-                case 'b' -> mult = BigDecimal.valueOf(1_000_000_000L);
-                case 't' -> mult = BigDecimal.valueOf(1_000_000_000_000L);
-                case 'q' -> mult = BigDecimal.valueOf(1_000_000_000_000_000L);
-                default -> { }
+        final int s = start;
+        final int e = end;
+        final String fm = format(balance);
+        final Style numStyle = sts.get(start);
+        return sink -> {
+            int i = 0;
+            for (int k = 0; k < s; k++) {
+                if (!sink.accept(i++, sts.get(k), cps.get(k))) return false;
             }
-            if (!Character.isDigit(last) && last != '.') s = s.substring(0, s.length() - 1);
-            BigDecimal r = new BigDecimal(s).multiply(mult);
-            if (r.signum() < 0 || r.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0) return null;
-            return r.longValue();
-        } catch (Exception e) {
+            for (int j = 0; j < fm.length(); j++) {
+                if (!sink.accept(i++, numStyle, (int) fm.charAt(j))) return false;
+            }
+            for (int k = e; k < cps.size(); k++) {
+                if (!sink.accept(i++, sts.get(k), cps.get(k))) return false;
+            }
+            return true;
+        };
+    }
+
+    // ---------- brojevi ----------
+    public static Long parse(String in) {
+        try {
+            String s = in.toLowerCase().replace(",", "").trim();
+            BigDecimal mult = BigDecimal.ONE;
+            if (!s.isEmpty() && !Character.isDigit(s.charAt(s.length() - 1))) {
+                switch (s.charAt(s.length() - 1)) {
+                    case 'k' -> mult = BigDecimal.valueOf(1_000L);
+                    case 'm' -> mult = BigDecimal.valueOf(1_000_000L);
+                    case 'b' -> mult = BigDecimal.valueOf(1_000_000_000L);
+                    case 't' -> mult = BigDecimal.valueOf(1_000_000_000_000L);
+                    case 'q' -> mult = BigDecimal.valueOf(1_000_000_000_000_000L);
+                    default -> { return null; }
+                }
+                s = s.substring(0, s.length() - 1);
+            }
+            BigDecimal v = new BigDecimal(s).multiply(mult);
+            if (v.signum() < 0 || v.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0) return null;
+            return v.longValue();
+        } catch (Exception ex) {
             return null;
         }
     }
 
-    /** 300000000 -> 300M, 1500000000 -> 1.5B */
-    static String format(long v) {
+    public static String format(long v) {
         String[] suf = {"", "K", "M", "B", "T", "Q"};
-        BigDecimal x = BigDecimal.valueOf(v);
+        BigDecimal d = BigDecimal.valueOf(v);
+        BigDecimal k = BigDecimal.valueOf(1000);
         int i = 0;
-        while (x.compareTo(BigDecimal.valueOf(1000)) >= 0 && i < suf.length - 1) {
-            x = x.divide(BigDecimal.valueOf(1000), 4, RoundingMode.DOWN);
+        while (i < suf.length - 1 && d.compareTo(k) >= 0) {
+            d = d.divide(k, 4, RoundingMode.DOWN);
             i++;
         }
-        String s = x.setScale(2, RoundingMode.DOWN).stripTrailingZeros().toPlainString();
-        return s + suf[i];
+        d = d.setScale(1, RoundingMode.DOWN).stripTrailingZeros();
+        return d.toPlainString() + suf[i];
     }
 }
