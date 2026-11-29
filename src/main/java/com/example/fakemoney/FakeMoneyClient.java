@@ -29,14 +29,16 @@ import net.minecraft.text.Style;
  *
  *   /bal            -> prikaze lazni balans u chatu
  *   /bal set 10b    -> postavi lazni balans (k, m, b, t, q)
- *   /pay Nuti3 300m -> prikaze "You paid Nuti3 $300M" (chat + iznad hotbara) i skine sa laznog balansa
- *   N               -> ukljuci/iskljuci HUD sa balansom
+ *   /set bal 10b    -> isto kao /bal set 10b
+ *   /pay Nuti3 300m -> prikaze "You paid Nuti3 $300M" i skine sa laznog balansa
+ *   /bal reset      -> vrati pravi balans
+ *   N               -> ukljuci/iskljuci HUD sa balansom (gore levo)
  */
 public class FakeMoneyClient implements ClientModInitializer {
 
     private static long balance = 0;
     private static boolean hudVisible = false;
-    /** true nakon /bal set ili /pay - tada se sidebar na Donut-u zamenjuje laznim balansom */
+    /** true nakon /bal set - tada se sidebar na Donut-u zamenjuje laznim balansom */
     public static boolean fakeActive = false;
     public static boolean debug = false;
     private static final Set<String> seen = new HashSet<>();
@@ -74,7 +76,7 @@ public class FakeMoneyClient implements ClientModInitializer {
         ClientSendMessageEvents.ALLOW_COMMAND.register(command -> {
             String[] a = command.trim().split("\\s+");
             if (a.length == 0) return true;
-                        // /set bal <iznos> radi isto kao /bal set <iznos>
+            // /set bal <iznos> radi isto kao /bal set <iznos>
             if (a.length >= 3 && a[0].equalsIgnoreCase("set") && a[1].equalsIgnoreCase("bal")) {
                 a = new String[]{"bal", "set", a[2]};
             }
@@ -172,6 +174,29 @@ public class FakeMoneyClient implements ClientModInitializer {
             return Optional.empty();
         }, Style.EMPTY);
         return out;
+    }
+
+    /** Isto kao rewrite, ali za tekst koji se crta kao OrderedText (drugi nacin crtanja). */
+    public static net.minecraft.text.OrderedText rewriteOrdered(net.minecraft.text.OrderedText ot) {
+        StringBuilder all = new StringBuilder();
+        ot.accept((i, st, cp) -> { all.appendCodePoint(cp); return true; });
+        if (!debug && !MONEY_LINE.matcher(all.toString()).matches()) return ot;
+
+        MutableText built = Text.empty();
+        StringBuilder sb = new StringBuilder();
+        Style[] last = {null};
+        ot.accept((i, st, cp) -> {
+            if (last[0] != null && !last[0].equals(st)) {
+                built.append(Text.literal(sb.toString()).setStyle(last[0]));
+                sb.setLength(0);
+            }
+            last[0] = st;
+            sb.appendCodePoint(cp);
+            return true;
+        });
+        if (last[0] != null) built.append(Text.literal(sb.toString()).setStyle(last[0]));
+        Text result = rewrite(built);
+        return result == built ? ot : result.asOrderedText();
     }
 
     private static Text dollar() {
