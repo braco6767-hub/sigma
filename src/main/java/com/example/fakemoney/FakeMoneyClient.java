@@ -61,6 +61,20 @@ public class FakeMoneyClient implements ClientModInitializer {
         return screen != null && !(screen instanceof ChatScreen);
     }
 
+    // true ako se tekst trenutno crta iz HUD-a (scoreboard), a ne iz menija (tooltip cene)
+    private static boolean fromHud() {
+        return StackWalker.getInstance().walk(s -> s.anyMatch(f -> {
+            String n = f.getClassName();
+            return n.endsWith("class_329") || n.endsWith("InGameHud");
+        }));
+    }
+
+    // da li ovu liniju treba zameniti lazni balansom
+    private static boolean shouldRewrite() {
+        if (!menuOpen()) return true;   // bez menija: scoreboard u igri
+        return fromHud();               // u meniju: samo scoreboard iza menija, ne cene
+    }
+
     // ---------- komande ----------
     private static boolean onCommand(String cmd) {
         String[] a = cmd.trim().split("\\s+");
@@ -110,11 +124,12 @@ public class FakeMoneyClient implements ClientModInitializer {
         if (mc.player != null) mc.player.sendMessage(t, false);
     }
 
-    // ---------- scoreboard (crta se kao Text): uvek lazni balans ----------
+    // ---------- zamena teksta (Text) ----------
     public static Text rewrite(Text text) {
         if (!fakeActive || text == null) return text;
         String str = text.getString();
         if (str.length() > 40 || !MONEY_LINE.matcher(str).find()) return text;
+        if (!shouldRewrite()) return text;
 
         MutableText out = Text.empty();
         boolean[] done = {false};
@@ -137,10 +152,9 @@ public class FakeMoneyClient implements ClientModInitializer {
         return done[0] ? out : text;
     }
 
-    // ---------- tooltip (crta se kao OrderedText): prave cene u menijima ----------
+    // ---------- zamena teksta (OrderedText) ----------
     public static OrderedText rewriteOrdered(OrderedText seq) {
         if (!fakeActive || seq == null) return seq;
-        if (menuOpen()) return seq;
 
         List<Integer> cps = new ArrayList<>();
         List<Style> sts = new ArrayList<>();
@@ -153,6 +167,7 @@ public class FakeMoneyClient implements ClientModInitializer {
         for (int cp : cps) sb.appendCodePoint(cp);
         String str = sb.toString();
         if (str.length() > 40 || !MONEY_LINE.matcher(str).find()) return seq;
+        if (!shouldRewrite()) return seq;
 
         int start = -1;
         for (int i = 0; i < cps.size(); i++) {
