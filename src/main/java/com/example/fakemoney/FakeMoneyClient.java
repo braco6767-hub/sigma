@@ -88,10 +88,9 @@ public class FakeMoneyClient implements ClientModInitializer {
         if (mc.player != null) mc.player.sendMessage(t, false);
     }
 
-    // ---------- zamena teksta na scoreboardu ----------
+    // ---------- scoreboard (crta se kao Text): uvek lazni balans ----------
     public static Text rewrite(Text text) {
         if (!fakeActive || text == null) return text;
-        if (menuOpen()) return text; // meniji ostaju pravi, chat ne
         String str = text.getString();
         if (str.length() > 40 || !MONEY_LINE.matcher(str).find()) return text;
 
@@ -116,6 +115,7 @@ public class FakeMoneyClient implements ClientModInitializer {
         return done[0] ? out : text;
     }
 
+    // ---------- tooltip (crta se kao OrderedText): prave cene u menijima ----------
     public static OrderedText rewriteOrdered(OrderedText seq) {
         if (!fakeActive || seq == null) return seq;
         if (menuOpen()) return seq;
