@@ -5,7 +5,10 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ChatScreen;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.MutableText;
@@ -27,10 +30,12 @@ import java.util.regex.Pattern;
 public class FakeMoneyClient implements ClientModInitializer {
 
     public static long balance = 0;
-    public static boolean fakeActive = false;   // lazni scoreboard (/bal set)
+    public static boolean fakeActive = false;   // lazni scoreboard (/bal set, taster C)
     public static boolean fakePayOn = true;     // lazni /pay (taster O)
 
     private static KeyBinding payKey;
+    private static KeyBinding balKey;
+    private static KeyBinding hubKey;
 
     // linija koja sadrzi samo "$" i broj, npr. "$ 6.2B"
     private static final Pattern MONEY_LINE = Pattern.compile(
@@ -39,20 +44,118 @@ public class FakeMoneyClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        payKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.fakemoney.togglepay",
-                InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_O,
-                KeyBinding.Category.create(Identifier.of("fakemoney", "main"))));
+        KeyBinding.Category cat = KeyBinding.Category.create(Identifier.of("fakemoney", "main"));
 
-        // taster O tiho pali/gasi fake pay, bez poruke u chatu
+        payKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.fakemoney.togglepay", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, cat));
+        balKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.fakemoney.togglebal", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, cat));
+        hubKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.fakemoney.hub", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, cat));
+
+        // tasteri rade tiho, bez poruke u chatu
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (payKey.wasPressed()) {
                 fakePayOn = !fakePayOn;
             }
+            while (balKey.wasPressed()) {
+                fakeActive = !fakeActive;
+            }
+            while (hubKey.wasPressed()) {
+                if (client.currentScreen == null) {
+                    client.setScreen(new HubScreen());
+                }
+            }
         });
 
         ClientSendMessageEvents.ALLOW_COMMAND.register(FakeMoneyClient::onCommand);
+    }
+
+    // ---------- HUB ----------
+    public static class HubScreen extends Screen {
+
+        private KeyBinding listening = null;   // koji taster trenutno menjamo
+        private ButtonWidget payBtn, balBtn, payEdit, balEdit;
+
+        public HubScreen() {
+            super(Text.literal("FakeMoney Hub"));
+        }
+
+        private static Text payLabel() {
+            return Text.literal("Fake Pay [" + payKey.getBoundKeyLocalizedText().getString() + "]: "
+                    + (fakePayOn ? "ON" : "OFF"));
+        }
+
+        private static Text balLabel() {
+            return Text.literal("Fake Bal [" + balKey.getBoundKeyLocalizedText().getString() + "]: "
+                    + (fakeActive ? "ON" : "OFF"));
+        }
+
+        private void refreshLabels() {
+            payBtn.setMessage(payLabel());
+            balBtn.setMessage(balLabel());
+            payEdit.setMessage(Text.literal(listening == payKey ? "Pritisni..." : "Key Bind"));
+            balEdit.setMessage(Text.literal(listening == balKey ? "Pritisni..." : "Key Bind"));
+        }
+
+        @Override
+        protected void init() {
+            int h = 20;
+            int toggleW = 130;
+            int editW = 66;
+            int gap = 4;
+            int x = this.width / 2 - (toggleW + gap + editW) / 2;
+            int y = this.height / 2 - 30;
+
+            payBtn = ButtonWidget.builder(payLabel(), b -> {
+                fakePayOn = !fakePayOn;
+                refreshLabels();
+            }).dimensions(x, y, toggleW, h).build();
+            payEdit = ButtonWidget.builder(Text.literal("Key Bind"), b -> {
+                listening = payKey;
+                refreshLabels();
+            }).dimensions(x + toggleW + gap, y, editW, h).build();
+
+            balBtn = ButtonWidget.builder(balLabel(), b -> {
+                fakeActive = !fakeActive;
+                refreshLabels();
+            }).dimensions(x, y + 26, toggleW, h).build();
+            balEdit = ButtonWidget.builder(Text.literal("Key Bind"), b -> {
+                listening = balKey;
+                refreshLabels();
+            }).dimensions(x + toggleW + gap, y + 26, editW, h).build();
+
+            ButtonWidget close = ButtonWidget.builder(Text.literal("Zatvori"), b -> this.close())
+                    .dimensions(x, y + 60, toggleW + gap + editW, h).build();
+
+            this.addDrawableChild(payBtn);
+            this.addDrawableChild(payEdit);
+            this.addDrawableChild(balBtn);
+            this.addDrawableChild(balEdit);
+            this.addDrawableChild(close);
+        }
+
+        @Override
+        public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+            // dok je aktivno "Pritisni...", uhvati prvi pritisnuti taster (Esc se ne vezuje)
+            if (listening != null) {
+                long handle = MinecraftClient.getInstance().getWindow().getHandle();
+                for (int k = GLFW.GLFW_KEY_SPACE; k <= GLFW.GLFW_KEY_LAST; k++) {
+                    if (k == GLFW.GLFW_KEY_ESCAPE) continue;
+                    if (GLFW.glfwGetKey(handle, k) == GLFW.GLFW_PRESS) {
+                        listening.setBoundKey(InputUtil.Type.KEYSYM.createFromCode(k));
+                        KeyBinding.updateKeysByCode();
+                        MinecraftClient.getInstance().options.write();
+                        listening = null;
+                        refreshLabels();
+                        break;
+                    }
+                }
+            }
+            super.render(context, mouseX, mouseY, delta);
+            context.drawCenteredTextWithShadow(this.textRenderer, this.title,
+                    this.width / 2, this.height / 2 - 52, 0xFFFFFFFF);
+        }
     }
 
     // true kad je otvoren meni (/ah, shop, chest, inventar), ali NE chat
