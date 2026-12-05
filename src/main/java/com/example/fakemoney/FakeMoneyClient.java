@@ -1,14 +1,20 @@
 package com.example.fakemoney;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ChatScreen;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
+import org.lwjgl.glfw.GLFW;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -21,7 +27,10 @@ import java.util.regex.Pattern;
 public class FakeMoneyClient implements ClientModInitializer {
 
     public static long balance = 0;
-    public static boolean fakeActive = false;
+    public static boolean fakeActive = false;   // lazni scoreboard (/bal set)
+    public static boolean fakePayOn = true;     // lazni /pay (taster O)
+
+    private static KeyBinding payKey;
 
     // linija koja sadrzi samo "$" i broj, npr. "$ 6.2B"
     private static final Pattern MONEY_LINE = Pattern.compile(
@@ -30,6 +39,23 @@ public class FakeMoneyClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        payKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.fakemoney.togglepay",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_O,
+                KeyBinding.Category.create(Identifier.of("fakemoney", "main"))));
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (payKey.wasPressed()) {
+                fakePayOn = !fakePayOn;
+                if (fakePayOn) {
+                    msg(Text.literal("Fake pay: UKLJUCEN (/pay je lazan)").formatted(Formatting.GREEN));
+                } else {
+                    msg(Text.literal("Fake pay: ISKLJUCEN - /pay sada salje PRAVI novac!").formatted(Formatting.RED));
+                }
+            }
+        });
+
         ClientSendMessageEvents.ALLOW_COMMAND.register(FakeMoneyClient::onCommand);
     }
 
@@ -64,7 +90,7 @@ public class FakeMoneyClient implements ClientModInitializer {
             }
         }
 
-        if (c.equals("pay") && a.length == 3) {
+        if (c.equals("pay") && a.length == 3 && fakePayOn) {
             Long v = parse(a[2]);
             if (v == null) {
                 msg(Text.literal("Neispravan iznos: " + a[2]).formatted(Formatting.RED));
@@ -76,7 +102,7 @@ public class FakeMoneyClient implements ClientModInitializer {
             }
             return false;
         }
-        return true; // sve ostale komande idu normalno
+        return true; // sve ostalo (i /pay kad je fake pay iskljucen) ide normalno serveru
     }
 
     private static MutableText dollar() {
