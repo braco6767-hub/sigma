@@ -121,8 +121,7 @@ public class FakeMoneyClient implements ClientModInitializer {
                         .append(Text.literal("(+").formatted(Formatting.GRAY))
                         .append(Text.literal("$").formatted(Formatting.GREEN))
                         .append(Text.literal(format(tax) + " tax)").formatted(Formatting.GRAY));
-                msg(paid);        // u chat
-                actionBar(paid);  // na sredinu ekrana
+                msg(paid); // samo u chat
             }
             return false;
         }
@@ -137,12 +136,6 @@ public class FakeMoneyClient implements ClientModInitializer {
     private static void msg(Text t) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player != null) mc.player.sendMessage(t, false);
-    }
-
-    // poruka na sredini ekrana, iznad hotbara
-    private static void actionBar(Text t) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player != null) mc.player.sendMessage(t, true);
     }
 
     // ---------- zamena teksta (Text) ----------
