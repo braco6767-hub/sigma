@@ -117,10 +117,10 @@ public class FakeMoneyClient implements ClientModInitializer {
                 balance = Math.max(0, balance - tax);
                 Text paid = Text.literal("You paid " + a[1] + " ")
                         .append(dollar())
-                        .append(Text.literal(format(v) + " "))
+                        .append(Text.literal(" " + format(v) + " "))
                         .append(Text.literal("(+").formatted(Formatting.GRAY))
                         .append(Text.literal("$").formatted(Formatting.GREEN))
-                        .append(Text.literal(format(tax) + " tax)").formatted(Formatting.GRAY));
+                        .append(Text.literal(" " + format(tax) + " tax)").formatted(Formatting.GRAY));
                 msg(paid); // samo u chat
             }
             return false;
