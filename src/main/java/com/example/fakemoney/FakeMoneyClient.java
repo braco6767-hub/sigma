@@ -45,14 +45,10 @@ public class FakeMoneyClient implements ClientModInitializer {
                 GLFW.GLFW_KEY_O,
                 KeyBinding.Category.create(Identifier.of("fakemoney", "main"))));
 
+        // taster O tiho pali/gasi fake pay, bez poruke u chatu
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (payKey.wasPressed()) {
                 fakePayOn = !fakePayOn;
-                if (fakePayOn) {
-                    msg(Text.literal("Fake pay: UKLJUCEN (/pay je lazan)").formatted(Formatting.GREEN));
-                } else {
-                    msg(Text.literal("Fake pay: ISKLJUCEN - /pay sada salje PRAVI novac!").formatted(Formatting.RED));
-                }
             }
         });
 
