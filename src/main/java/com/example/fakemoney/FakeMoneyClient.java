@@ -115,13 +115,21 @@ public class FakeMoneyClient implements ClientModInitializer {
                 long tax = tax(v);
                 balance = Math.max(0, balance - v);
                 balance = Math.max(0, balance - tax);
-                Text paid = Text.literal("You paid " + a[1] + " ")
+
+                // chat: sa porezom
+                Text chatText = Text.literal("You paid " + a[1] + " ")
                         .append(dollar())
                         .append(Text.literal(" " + format(v) + " "))
                         .append(Text.literal("(+").formatted(Formatting.GRAY))
                         .append(Text.literal("$").formatted(Formatting.GREEN))
                         .append(Text.literal(" " + format(tax) + " tax)").formatted(Formatting.GRAY));
-                msg(paid); // samo u chat
+                msg(chatText);
+
+                // sredina ekrana: bez poreza
+                Text barText = Text.literal("You paid " + a[1] + " ")
+                        .append(dollar())
+                        .append(Text.literal(" " + format(v)));
+                actionBar(barText);
             }
             return false;
         }
@@ -136,6 +144,12 @@ public class FakeMoneyClient implements ClientModInitializer {
     private static void msg(Text t) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player != null) mc.player.sendMessage(t, false);
+    }
+
+    // poruka na sredini ekrana, iznad hotbara
+    private static void actionBar(Text t) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.player != null) mc.player.sendMessage(t, true);
     }
 
     // ---------- zamena teksta (Text) ----------
