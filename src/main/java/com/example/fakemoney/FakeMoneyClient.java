@@ -108,7 +108,9 @@ public class FakeMoneyClient implements ClientModInitializer {
                 msg(Text.literal("Prvo postavi balans: /bal set 10b").formatted(Formatting.RED));
             } else {
                 balance = Math.max(0, balance - v);
-                actionBar(Text.literal("You paid " + a[1] + " ").append(dollar()).append(Text.literal(format(v))));
+                Text paid = Text.literal("You paid " + a[1] + " ").append(dollar()).append(Text.literal(format(v)));
+                msg(paid);        // u chat
+                actionBar(paid);  // na sredinu ekrana
             }
             return false;
         }
