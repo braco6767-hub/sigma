@@ -3,6 +3,7 @@ package com.example.fakemoney;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.Style;
@@ -30,6 +31,12 @@ public class FakeMoneyClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientSendMessageEvents.ALLOW_COMMAND.register(FakeMoneyClient::onCommand);
+    }
+
+    // true kad je otvoren meni (/ah, shop, chest, inventar), ali NE chat
+    private static boolean menuOpen() {
+        var screen = MinecraftClient.getInstance().currentScreen;
+        return screen != null && !(screen instanceof ChatScreen);
     }
 
     // ---------- komande ----------
@@ -84,7 +91,7 @@ public class FakeMoneyClient implements ClientModInitializer {
     // ---------- zamena teksta na scoreboardu ----------
     public static Text rewrite(Text text) {
         if (!fakeActive || text == null) return text;
-        if (MinecraftClient.getInstance().currentScreen != null) return text; // meniji ostaju pravi
+        if (menuOpen()) return text; // meniji ostaju pravi, chat ne
         String str = text.getString();
         if (str.length() > 40 || !MONEY_LINE.matcher(str).find()) return text;
 
@@ -111,7 +118,7 @@ public class FakeMoneyClient implements ClientModInitializer {
 
     public static OrderedText rewriteOrdered(OrderedText seq) {
         if (!fakeActive || seq == null) return seq;
-        if (MinecraftClient.getInstance().currentScreen != null) return seq;
+        if (menuOpen()) return seq;
 
         List<Integer> cps = new ArrayList<>();
         List<Style> sts = new ArrayList<>();
