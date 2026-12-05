@@ -75,6 +75,11 @@ public class FakeMoneyClient implements ClientModInitializer {
         return fromHud();               // u meniju: samo scoreboard iza menija, ne cene
     }
 
+    // porez 2%, zaokruzen na gore (npr. 1 -> 1, 100 -> 2)
+    private static long tax(long amount) {
+        return amount / 50 + (amount % 50 != 0 ? 1 : 0);
+    }
+
     // ---------- komande ----------
     private static boolean onCommand(String cmd) {
         String[] a = cmd.trim().split("\\s+");
@@ -107,8 +112,15 @@ public class FakeMoneyClient implements ClientModInitializer {
             } else if (!fakeActive) {
                 msg(Text.literal("Prvo postavi balans: /bal set 10b").formatted(Formatting.RED));
             } else {
+                long tax = tax(v);
                 balance = Math.max(0, balance - v);
-                Text paid = Text.literal("You paid " + a[1] + " ").append(dollar()).append(Text.literal(format(v)));
+                balance = Math.max(0, balance - tax);
+                Text paid = Text.literal("You paid " + a[1] + " ")
+                        .append(dollar())
+                        .append(Text.literal(format(v) + " "))
+                        .append(Text.literal("(+").formatted(Formatting.GRAY))
+                        .append(Text.literal("$").formatted(Formatting.GREEN))
+                        .append(Text.literal(format(tax) + " tax)").formatted(Formatting.GRAY));
                 msg(paid);        // u chat
                 actionBar(paid);  // na sredinu ekrana
             }
