@@ -108,7 +108,7 @@ public class FakeMoneyClient implements ClientModInitializer {
                 msg(Text.literal("Prvo postavi balans: /bal set 10b").formatted(Formatting.RED));
             } else {
                 balance = Math.max(0, balance - v);
-                msg(Text.literal("You paid " + a[1] + " ").append(dollar()).append(Text.literal(format(v))));
+                actionBar(Text.literal("You paid " + a[1] + " ").append(dollar()).append(Text.literal(format(v))));
             }
             return false;
         }
@@ -119,9 +119,16 @@ public class FakeMoneyClient implements ClientModInitializer {
         return Text.literal("$").formatted(Formatting.GREEN);
     }
 
+    // poruka u chatu
     private static void msg(Text t) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player != null) mc.player.sendMessage(t, false);
+    }
+
+    // poruka na sredini ekrana, iznad hotbara
+    private static void actionBar(Text t) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.player != null) mc.player.sendMessage(t, true);
     }
 
     // ---------- zamena teksta (Text) ----------
